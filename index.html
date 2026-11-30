@@ -57,6 +57,10 @@
   .swatches { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 2px; }
   .sw { width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid var(--surface); }
   .sw[aria-pressed=true] { box-shadow: 0 0 0 2px var(--ink); }
+  .swatches { align-items: center; }
+  .sw.custom { position: relative; display: block; width: 52px; height: 40px; border-radius: 10px; border: 2px solid var(--line); cursor: pointer; }
+  .pick-hint { font-size: .8rem; color: var(--muted); }
+  .sw.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
   .hint { font-size: .78rem; color: var(--muted); margin: 0; }
   .fab { display: none; }
 
@@ -625,16 +629,18 @@
   const sheet = $('form'), backdrop = $('backdrop');
   const isPhone = () => matchMedia('(max-width:699px)').matches;
   function buildSwatches() {
-    PALETTE.forEach(c => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'sw'; b.style.background = c; b.dataset.c = c;
-      b.setAttribute('aria-label', 'Màu ' + c); b.onclick = () => setColor(c);
-      $('swatches').appendChild(b);
-    });
+    const cu = document.createElement('label');
+    cu.className = 'sw custom'; cu.id = 'customBtn'; cu.title = 'Chọn màu';
+    cu.innerHTML = '<input type="color" id="colorPick" aria-label="Chọn màu">';
+    $('swatches').appendChild(cu);
+    const h = document.createElement('span'); h.className = 'pick-hint'; h.textContent = 'Bấm vào ô màu để chọn';
+    $('swatches').appendChild(h);
+    $('colorPick').addEventListener('input', ev => setColor(ev.target.value));
   }
   function setColor(c) {
     $('color').value = c;
-    document.querySelectorAll('.sw').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === c));
+    $('customBtn').style.background = c;
+    $('colorPick').value = c;
   }
   function openSheet() {
     sheet.classList.add('open'); backdrop.classList.add('show'); document.body.classList.add('lock');
