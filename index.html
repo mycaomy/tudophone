@@ -178,6 +178,7 @@
     <div class="row">
       <input type="text" id="apiUrl" placeholder="https://script.google.com/macros/s/.../exec" inputmode="url" autocapitalize="off" autocorrect="off">
       <button type="button" id="saveApi" class="primary">Lưu link</button>
+      <button type="button" id="testApi">Kiểm tra Apps Script</button>
       <p class="hint">Link này chỉ lưu trong trình duyệt của thiết bị đang dùng. Để trống rồi bấm Lưu link để quay về chế độ chỉ lưu trên máy.</p>
     </div>
   </details>
@@ -200,14 +201,17 @@
 
   let activities = [];
   let offline = false;
+  let scriptOld = false; // Apps Script chưa là bản mới (không trả về cột ghi chú)
   let editingKey = null; // {name, start} của hoạt động đang sửa
   function saveLocal() { localStorage.setItem(CACHE_KEY, JSON.stringify(activities)); }
   function readCache() { try { return JSON.parse(localStorage.getItem(CACHE_KEY) || '[]'); } catch { return []; } }
   function setSync() {
     const el = $('syncState');
-    el.className = 'sync ' + (!API_URL ? '' : offline ? 'off' : 'ok');
+    el.className = 'sync ' + (!API_URL ? '' : (offline || scriptOld) ? 'off' : 'ok');
     el.textContent = !API_URL ? 'Chỉ lưu trên máy này. Muốn đồng bộ: dán link ở mục Cài đặt.'
-      : offline ? 'Chưa kết nối Google Sheets, đang lưu trên máy' : 'Đã đồng bộ Google Sheets';
+      : offline ? 'Chưa kết nối Google Sheets, đang lưu trên máy'
+      : scriptOld ? 'Đã nối Sheets nhưng Apps Script chưa là bản mới: ghi chú và sửa giờ chưa lên Sheets'
+      : 'Đã đồng bộ Google Sheets';
   }
   let view = localStorage.getItem(VIEW_KEY) === 'one' ? 'one' : 'two';
   let dials = [];
@@ -272,6 +276,7 @@
       const res = await fetch(API_URL);
       const data = await res.json();
       if (!Array.isArray(data)) throw new Error('Dữ liệu không hợp lệ');
+      scriptOld = data.length > 0 && data.every(a => a && a.note === undefined);
       // giữ ghi chú đã có trên máy nếu Apps Script (bản cũ) chưa trả về cột ghi chú
       const prevNote = new Map(activities.map(p => [p.name + '|' + p.start, p.note || '']));
       activities = data.filter(a => a && a.name).map(a => {
@@ -351,7 +356,9 @@
         await sleep(1500);
         const ok = await fetchActivities();
         const saved = activities.some(a => a.name === name && a.start === start);
+        const noteOk = !note || scriptOld || activities.some(a => a.name === name && a.start === start && (a.note || '') === note);
         if (ok && !saved) toast('Đã gửi nhưng Sheets chưa nhận. Kiểm tra Apps Script: hàm doPost, quyền "Anyone".', true);
+        else if (ok && !noteOk) toast('Sheets chưa lưu ghi chú. Bấm "Kiểm tra Apps Script" ở cuối trang.', true);
         else if (ok) toast('Đã thêm hoạt động');
       } catch (err) {
         console.error('Lỗi thêm:', err);
@@ -390,7 +397,7 @@
         await callApi({ action: 'edit', name: oldName, start: oldRaw, newName: name, newStart: start, newEnd: end, color, note });
         await sleep(1500);
         const ok = await fetchActivities();
-        const saved = activities.some(a => a.name === name && a.start === start && a.end === end);
+        const saved = activities.some(a => a.name === name && a.start === start && a.end === end && (scriptOld || (a.note || '') === note));
         if (ok && !saved) toast('Sheets chưa nhận bản sửa. Hãy cập nhật Code.gs (có action edit) và triển khai phiên bản mới.', true);
         else if (ok) toast('Đã lưu thay đổi');
       } catch (err) {
@@ -703,6 +710,20 @@
     if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(u)) return toast('Link phải có dạng https://script.google.com/macros/s/.../exec', true);
     localStorage.setItem('todo-clock-api', u);
     location.reload();
+  };
+  $('testApi').onclick = async () => {
+    if (!API_URL) return toast('Chưa có link Apps Script.', true);
+    const btn = $('testApi'); btn.disabled = true; btn.textContent = 'Đang kiểm tra...';
+    try {
+      const res = await fetch(API_URL + (API_URL.includes('?') ? '&' : '?') + 'info=1');
+      const info = await res.json();
+      if (Array.isArray(info)) toast('Apps Script đang là BẢN CŨ (chưa có ghi chú). Dán Code.gs mới rồi Triển khai > Phiên bản mới.', true);
+      else if ((info.version || 0) >= 3) toast(`Apps Script bản ${info.version} OK. Tab "${info.sheet}", ${info.rows} dòng. Tiêu đề: ${info.header.join(' | ')}`);
+      else toast('Apps Script chưa phải bản mới nhất.', true);
+    } catch (err) {
+      toast('Không kết nối được Apps Script: ' + (err.message || err), true);
+    }
+    btn.disabled = false; btn.textContent = 'Kiểm tra Apps Script';
   };
   setupTimeInput($('start'));
   setupTimeInput($('end'));
