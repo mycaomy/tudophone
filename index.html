@@ -41,7 +41,7 @@
   button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .icon { width: 44px; padding: 0; border-radius: 50%; font-size: 1.3rem; }
   input[type=text], textarea { width: 100%; min-height: 46px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); }
-  textarea { padding: 10px 12px; min-height: 92px; resize: vertical; line-height: 1.4; }
+  textarea { padding: 10px 12px; min-height: 92px; max-height: 45vh; resize: vertical; line-height: 1.4; overflow-y: auto; }
   input.time { text-align: center; font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: .5px; }
   input.invalid { border-color: var(--danger); }
 
@@ -152,7 +152,7 @@
       <input type="hidden" id="color">
     </div>
     <label class="field">Ghi chú (không bắt buộc)
-      <textarea id="note" maxlength="1000" rows="3" placeholder="Chi tiết: làm gì, làm như thế nào..."></textarea>
+      <textarea id="note" rows="3" placeholder="Chi tiết: làm gì, làm như thế nào..."></textarea>
     </label>
     <button type="submit" class="primary" id="addBtn">Thêm</button>
     <div class="row2" id="editBtns" hidden>
@@ -194,6 +194,7 @@
   const CACHE_KEY = 'todo-clock-cache-v1';
   const VIEW_KEY = 'todo-clock-view-v1';
   const PALETTE = ['#2f6feb', '#e8590c', '#2f9e44', '#9c36b5', '#e03131', '#f08c00', '#0c8599', '#d6336c', '#5c7cfa', '#66a80f'];
+  const SHEET_CELL_MAX = 49000; // Google Sheets giới hạn 50.000 ký tự mỗi ô
   const ADD_HINT = 'Gõ 2144, 21:44 hoặc 21h44. Hoạt động qua nửa đêm (22:00 – 06:00) được tự chia đôi trên đồng hồ.';
   const EDIT_HINT = 'Sửa lại giờ cho đúng thực tế. Đồng hồ và thống kê tự cập nhật.';
 
@@ -325,6 +326,7 @@
     }
     $('start').value = v.start; $('end').value = v.end;
     if (v.start === v.end) return toast('Giờ bắt đầu và kết thúc không được trùng nhau', true);
+    if (API_URL && v.note.length > SHEET_CELL_MAX) return toast(`Ghi chú dài ${v.note.length.toLocaleString('vi-VN')} ký tự, vượt giới hạn một ô Google Sheets (${SHEET_CELL_MAX.toLocaleString('vi-VN')}). Hãy rút bớt hoặc tách thành 2 hoạt động.`, true);
     if (editingKey) return saveEdit(v);
     return addActivity(v);
   }
@@ -738,11 +740,20 @@
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
 
+  /* ô ghi chú tự giãn theo nội dung */
+  function fitNote() {
+    const n = $('note');
+    n.style.height = 'auto';
+    n.style.height = Math.min(n.scrollHeight + 2, Math.round(window.innerHeight * 0.45)) + 'px';
+  }
+  $('note').addEventListener('input', fitNote);
+
   /* xóa nội dung form, chuẩn bị thêm hoạt động mới */
   function resetForm() {
     ['name', 'start', 'end', 'note'].forEach(id => $(id).value = '');
     $('start').classList.remove('invalid'); $('end').classList.remove('invalid');
     setColor(PALETTE[(activities.length + 1) % PALETTE.length]);
+    fitNote();
   }
 
   /* mở form ở chế độ sửa: tên, giờ, màu, ghi chú */
@@ -753,6 +764,7 @@
     $('start').value = act.start;
     $('end').value = act.end;
     $('note').value = act.note || '';
+    fitNote();
     $('start').classList.remove('invalid'); $('end').classList.remove('invalid');
     setColor(act.color);
     $('addBtn').textContent = 'Lưu thay đổi';
